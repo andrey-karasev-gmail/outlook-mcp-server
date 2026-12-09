@@ -13,6 +13,8 @@ import { OutlookService } from "./service.js";
 const config = getConfig();
 const service = new OutlookService(config);
 
+const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/i;
+
 function createOutlookServer(): McpServer {
   const server = new McpServer({
     name: "outlook-mcp-server",
@@ -392,10 +394,18 @@ async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
 
 // Start server
 if (config.transport === "http") {
-  if (!config.httpToken) {
-    throw new Error("MCP_HTTP_TOKEN is required when MCP_TRANSPORT=http");
+  // When MCP_HTTP_TOKEN is unset, Cloudflare Access OAuth is the auth layer:
+  // skip the bearer check and bind localhost only (same shape as host-exec-mcp).
+  if (config.httpToken !== undefined && !/^[!-~]+$/.test(config.httpToken)) {
+    throw new Error("MCP_HTTP_TOKEN must contain a valid, nonempty credential");
   }
-  const expectedAuth = Buffer.from(`Bearer ${config.httpToken}`);
+  const httpBind =
+    config.httpBind ?? (config.httpToken === undefined ? "127.0.0.1" : "0.0.0.0");
+  if (config.httpToken === undefined && httpBind !== "127.0.0.1" && httpBind !== "::1") {
+    throw new Error("MCP_HTTP_BIND must be 127.0.0.1 or ::1 when MCP_HTTP_TOKEN is unset");
+  }
+  const expectedAuth =
+    config.httpToken === undefined ? undefined : Buffer.from(`Bearer ${config.httpToken}`);
 
   const httpServer = http.createServer(async (req, res) => {
     try {
@@ -404,13 +414,25 @@ if (config.transport === "http") {
         res.writeHead(404).end();
         return;
       }
-      const providedAuth = Buffer.from(req.headers.authorization ?? "");
       if (
-        providedAuth.length !== expectedAuth.length ||
-        !timingSafeEqual(providedAuth, expectedAuth)
+        expectedAuth === undefined &&
+        (req.headers.origin !== undefined || !LOOPBACK_HOST.test(req.headers.host ?? ""))
       ) {
-        res.writeHead(401, { "WWW-Authenticate": "Bearer" }).end();
+        res.writeHead(403, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({ error: "loopback MCP requests require a local host and no Origin header" })
+        );
         return;
+      }
+      if (expectedAuth !== undefined) {
+        const providedAuth = Buffer.from(req.headers.authorization ?? "");
+        if (
+          providedAuth.length !== expectedAuth.length ||
+          !timingSafeEqual(providedAuth, expectedAuth)
+        ) {
+          res.writeHead(401, { "WWW-Authenticate": "Bearer" }).end();
+          return;
+        }
       }
 
       // Stateless mode: a fresh server+transport pair per request.
@@ -441,9 +463,9 @@ if (config.transport === "http") {
     }
   });
 
-  httpServer.listen(config.httpPort, () => {
+  httpServer.listen(config.httpPort, httpBind, () => {
     console.error(
-      `outlook-mcp-server (http) listening on port ${config.httpPort}, path /mcp`
+      `outlook-mcp-server (http) listening on http://${httpBind}:${config.httpPort}/mcp`
     );
   });
 } else {
