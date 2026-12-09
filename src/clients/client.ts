@@ -29,6 +29,7 @@ export interface EmailClient {
   deleteRule(ruleId: string): Promise<void>;
   createDraft(input: CreateDraftInput): Promise<DraftSummary>;
   createReplyDraft(id: string, body: string): Promise<DraftSummary>;
+  createReplyAllDraft(id: string, body: string): Promise<DraftSummary>;
 }
 
 export interface EmailAttachment extends AttachmentSummary {
