@@ -388,6 +388,20 @@ export class GraphEmailClient implements EmailClient {
     }
   }
 
+  async createReplyAllDraft(id: string, body: string): Promise<DraftSummary> {
+    try {
+      const draft = await this.graphClient
+        .api(`/me/messages/${id}/createReplyAll`)
+        .post({});
+      const updated = await this.graphClient
+        .api(`/me/messages/${draft.id}`)
+        .patch({ body: { contentType: "text", content: body } });
+      return this.mapToDraftSummary(updated);
+    } catch (error) {
+      throw new Error(`Failed to create reply-all draft for ${id}: ${error}`);
+    }
+  }
+
   async getAttachments(messageId: string): Promise<AttachmentSummary[]> {
     try {
       const attachments = await this.graphClient

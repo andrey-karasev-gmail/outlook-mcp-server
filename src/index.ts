@@ -388,6 +388,22 @@ function createOutlookServer(): McpServer {
     }
   );
 
+  // Create a reply-all draft to an existing email (never sent)
+  server.tool(
+    "outlook_create_reply_all_draft",
+    "Create a reply-all draft to an existing email (never sent). The draft keeps the thread (Re: subject, same conversation) and its body is replaced with the given plain-text reply",
+    {
+      id: z.string().min(1),
+      body: z.string().min(1)
+    },
+    async ({ id, body }) => {
+      const draft = await service.createReplyAllDraft(id, body);
+      return {
+        content: [{ type: "text", text: JSON.stringify(draft, null, 2) }]
+      };
+    }
+  );
+
   return server;
 }
 

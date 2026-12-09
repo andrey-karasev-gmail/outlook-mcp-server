@@ -95,4 +95,8 @@ export class OutlookService {
   createReplyDraft(id: string, body: string): Promise<DraftSummary> {
     return this.graphClient.createReplyDraft(id, body);
   }
+
+  createReplyAllDraft(id: string, body: string): Promise<DraftSummary> {
+    return this.graphClient.createReplyAllDraft(id, body);
+  }
 }
